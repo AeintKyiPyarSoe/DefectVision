@@ -1,0 +1,140 @@
+{
+  "test": {
+    "images": 300,
+    "types": {
+      "scratch": {
+        "true": 84,
+        "recall": 0.905,
+        "precision": 0.916,
+        "dice": 0.768,
+        "severity_exact": 0.908,
+        "severity_within_one": 1.0
+      },
+      "crack": {
+        "true": 104,
+        "recall": 0.981,
+        "precision": 0.981,
+        "dice": 0.893,
+        "severity_exact": 0.971,
+        "severity_within_one": 1.0
+      },
+      "dent": {
+        "true": 91,
+        "recall": 0.912,
+        "precision": 0.954,
+        "dice": 0.848,
+        "severity_exact": 0.88,
+        "severity_within_one": 1.0
+      },
+      "porosity": {
+        "true": 93,
+        "recall": 0.968,
+        "precision": 0.989,
+        "dice": 0.893,
+        "severity_exact": 0.922,
+        "severity_within_one": 1.0
+      },
+      "inclusion": {
+        "true": 84,
+        "recall": 0.94,
+        "precision": 0.898,
+        "dice": 0.945,
+        "severity_exact": 0.937,
+        "severity_within_one": 1.0
+      },
+      "corrosion": {
+        "true": 66,
+        "recall": 0.97,
+        "precision": 0.955,
+        "dice": 0.93,
+        "severity_exact": 0.938,
+        "severity_within_one": 1.0
+      }
+    },
+    "all": {
+      "true": 522,
+      "recall": 0.946,
+      "precision": 0.95,
+      "dice": 0.879,
+      "severity_exact": 0.927,
+      "severity_within_one": 1.0
+    },
+    "clean_images": 46,
+    "clean_images_flagged": 0,
+    "defective_images": 254,
+    "defective_images_with_nothing_found": 0,
+    "images_with_severe_defect": 218,
+    "severe_images_passed": 0,
+    "severe_images_failed": 209,
+    "median_seconds": 0.44
+  },
+  "stress": {
+    "images": 150,
+    "types": {
+      "scratch": {
+        "true": 49,
+        "recall": 0.673,
+        "precision": 0.579,
+        "dice": 0.595,
+        "severity_exact": 0.939,
+        "severity_within_one": 1.0
+      },
+      "crack": {
+        "true": 46,
+        "recall": 0.978,
+        "precision": 0.978,
+        "dice": 0.836,
+        "severity_exact": 0.978,
+        "severity_within_one": 1.0
+      },
+      "dent": {
+        "true": 46,
+        "recall": 0.913,
+        "precision": 0.233,
+        "dice": 0.836,
+        "severity_exact": 0.857,
+        "severity_within_one": 1.0
+      },
+      "porosity": {
+        "true": 41,
+        "recall": 0.927,
+        "precision": 0.95,
+        "dice": 0.854,
+        "severity_exact": 0.868,
+        "severity_within_one": 1.0
+      },
+      "inclusion": {
+        "true": 30,
+        "recall": 0.933,
+        "precision": 0.071,
+        "dice": 0.934,
+        "severity_exact": 0.893,
+        "severity_within_one": 1.0
+      },
+      "corrosion": {
+        "true": 30,
+        "recall": 0.967,
+        "precision": 0.763,
+        "dice": 0.936,
+        "severity_exact": 0.966,
+        "severity_within_one": 1.0
+      }
+    },
+    "all": {
+      "true": 242,
+      "recall": 0.888,
+      "precision": 0.284,
+      "dice": 0.829,
+      "severity_exact": 0.916,
+      "severity_within_one": 1.0
+    },
+    "clean_images": 31,
+    "clean_images_flagged": 28,
+    "defective_images": 119,
+    "defective_images_with_nothing_found": 0,
+    "images_with_severe_defect": 99,
+    "severe_images_passed": 0,
+    "severe_images_failed": 88,
+    "median_seconds": 0.57
+  }
+}

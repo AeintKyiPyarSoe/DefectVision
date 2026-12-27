@@ -1,0 +1,13 @@
+# On a CPU-only machine install torch first with:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+ultralytics
+fastapi
+uvicorn[standard]
+python-multipart
+reportlab
+pyyaml
+scikit-image
+pytest
+httpx

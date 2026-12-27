@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+datasets/
+runs/
+data/
+.ultralytics/
+*.pt
+!models/*.pt
