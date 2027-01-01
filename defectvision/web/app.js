@@ -390,7 +390,7 @@ $("limits-form").onsubmit = async (e) => {
     say("Limits saved.");
   } catch (err) { say(err.message, true); }
 };
-$("limits-reset").onclick = async () => { try { drawLimits(await api("/api/settings", { method: "DELETE" })); say("Example values restored."); } catch (e) { say(e.message, true); } };
+$("limits-reset").onclick = async () => { try { drawLimits(await api("/api/settings", { method: "DELETE" })); $("problem").hidden = true; say("Example values restored."); } catch (e) { say(e.message, true); } };
 
 /* ---------- pages ---------- */
 function nav(page) {
