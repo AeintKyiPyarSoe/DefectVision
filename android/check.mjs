@@ -89,7 +89,8 @@ if (what === "tap") {
   assert.equal(before, 10); const extra = (await get("/api/inspections")).body.items[0].id;
   assert.equal((await ask("DELETE", `/api/inspections/${extra}`)).status, 200); assert.equal((await get("/api/inspections")).body.total, 9);
   assert(await run(`document.documentElement.scrollWidth <= innerWidth`), "the page is wider than the phone");
-  await run(`location.hash = "#/i/${ids["06-large-panel"]}"`); await until(`!!document.querySelector("#world image")`); await pause(1500);
+  await run(`location.hash = "#/i/${ids["06-large-panel"]}"`); await until(`document.getElementById("photo-name").textContent.includes("06-large") && document.querySelectorAll("#world image").length === 1`); await pause(5000);
+  await send("Log.clear");  // the refusals above would be told again to the next visit
   console.log("average", (times.reduce((s, t) => s + t) / times.length).toFixed(1), "s a photo on this slow virtual phone");
 }
 ws.close();

@@ -39,6 +39,7 @@ final class Report {
     private PdfDocument.Page page;
     private Canvas canvas;
     private float y;
+    private List<List<Object>> heads;  // of the table being drawn, repeated when it goes on to another page
 
     private Report(Store store, String version, String notice) {
         this.store = store;
@@ -64,7 +65,7 @@ final class Report {
     private void need(float height) { if (y + height > END) turn(); }
 
     private static TextPaint ink(float size, int color, boolean bold) {
-        TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.LINEAR_TEXT_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         p.setTextSize(size);
         p.setColor(color);
         if (bold) p.setTypeface(Typeface.DEFAULT_BOLD);
@@ -119,7 +120,7 @@ final class Report {
             for (Object o : cells.get(c)) h += o instanceof Text ? ((Text) o).in(shares[c] * SPAN - 10).getHeight() : fit((Bitmap) o, shares[c] * SPAN - 10, 56)[1];
             tall = Math.max(tall, h);
         }
-        need(tall);
+        if (!head && y + tall > END) { turn(); row(shares, heads, true); }
         if (head) box(EDGE, y, SPAN, tall, PALE);
         float x = EDGE;
         for (int c = 0; c < shares.length; c++) {
@@ -144,6 +145,7 @@ final class Report {
         need(70);
         List<List<Object>> cells = new ArrayList<>();
         for (String n : names) cells.add(cell(new Text(n, 8, MUTED, true)));
+        heads = cells;
         row(shares, cells, true);
     }
 
@@ -278,7 +280,7 @@ final class Report {
         for (int i = 0; i < reasons.length(); i++) p.write(body("- " + reasons.getString(i)));
         if (defects.length() > 0) {
             p.heading("Defects");
-            float[] shares = {.055f, .17f, .215f, .115f, .16f, .15f, .135f};
+            float[] shares = {.055f, .165f, .21f, .11f, .155f, .18f, .125f};
             p.head(shares, "No.", "Close-up", "Defect", "Severity", "Size", "Position", "Confidence");
             Bitmap photo = p.open(id, "photo", 3200);
             Set<String> types = new LinkedHashSet<>();

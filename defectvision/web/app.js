@@ -416,6 +416,9 @@ const route = guard(async () => {
 });
 addEventListener("hashchange", route);
 
+$("camera").hidden = !phone;
+if (phone) $("drop-hint").textContent = "from this phone";
+
 guard(async () => {
   const status = await api("/api/status");
   notice = status.notice;
@@ -423,8 +426,6 @@ guard(async () => {
   $("version").textContent = `DefectVision ${status.version}`;
   $("source").href = status.source;
   $("licences").hidden = !status.licences;
-  $("camera").hidden = !phone;
-  if (phone) $("drop-hint").textContent = "from this phone";
   $("samples-box").hidden = !status.samples.length;
   $("samples").replaceChildren(...status.samples.map((name) => {
     const label = name.replace(/\.jpg$/, "").replace(/^\d+-/, "").replaceAll("-", " ");
