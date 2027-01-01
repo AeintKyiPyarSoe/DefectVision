@@ -6,6 +6,8 @@ T="$ANDROID_HOME/cmdline-tools/latest/bin"; IMG="system-images;android-35;google
 export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
 sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+# GitHub's machine comes nearly full, and the phone needs room.
+[ -z "$GITHUB_ACTIONS" ] || sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk"
 # This download is over a gigabyte and sometimes arrives broken, so it gets three tries.
 for i in 1 2 3; do
   if (yes 2>/dev/null || true) | "$T/sdkmanager" "$IMG" emulator >"$LOG" 2>&1; then break; fi
@@ -13,6 +15,7 @@ for i in 1 2 3; do
   sleep 10
 done
 echo no | "$T/avdmanager" create avd -n phone -k "$IMG" -d pixel_6 --force >>"$LOG" 2>&1
+echo "disk.dataPartition.size=4G" >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
 "$ANDROID_HOME/emulator/emulator" -avd phone -memory 4096 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect >>"$LOG" 2>&1 &
 PHONE=$!
 for i in $(seq 1 80); do
