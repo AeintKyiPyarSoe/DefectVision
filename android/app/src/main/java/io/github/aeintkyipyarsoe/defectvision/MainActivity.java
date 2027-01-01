@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
             return WindowInsets.CONSUMED;
         });
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setUseWideViewPort(true);  // follow the page's own width setting, or turning the phone leaves it zoomed in
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         web.setWebViewClient(new Pages());

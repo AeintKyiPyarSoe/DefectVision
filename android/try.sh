@@ -38,7 +38,7 @@ $ADB install -r "$APK"; $ADB shell settings put secure immersive_mode_confirmati
 open_app; photo 1-start
 node "$HERE/check.mjs" 9333 inspect "$WANT" "$OUT"; photo 2-result
 # Saving a report opens Android's own save screen, and Save there writes the file.
-node "$HERE/check.mjs" 9333 tap '#findings .downloads a'; leaves_to documentsui; sleep 2; photo 3-save
+node "$HERE/check.mjs" 9333 tap '#findings .downloads a'; leaves_to documentsui; sleep 4; photo 3-save
 $ADB shell uiautomator dump /sdcard/ui.xml >/dev/null
 read -r X Y < <($ADB shell cat /sdcard/ui.xml | grep -oiE 'text="save"[^>]*bounds="[^"]*"' | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr '][,' '   ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
 $ADB shell input tap "$X" "$Y"; leaves_to "$APP"; sleep 3
@@ -47,7 +47,8 @@ $ADB shell 'find /sdcard/Download /sdcard/Documents -name "inspection-*.pdf" -si
 node "$HERE/check.mjs" 9333 tap '#camera'; leaves_to camera; $ADB shell input keyevent KEYCODE_BACK; leaves_to "$APP"
 if $ADB shell content query --uri content://media/external/images/media --projection _display_name | grep DefectVision; then echo "An empty photo was left behind"; exit 1; fi
 # Closed the hard way, then opened again.
-$ADB shell am force-stop $APP; open_app; node "$HERE/check.mjs" 9333 saved; photo 4-history
-$ADB shell settings put system accelerometer_rotation 0; $ADB shell settings put system user_rotation 1; sleep 3; photo 5-sideways; $ADB shell settings put system user_rotation 0
+$ADB shell am force-stop $APP; open_app; node "$HERE/check.mjs" 9333 saved; node "$HERE/check.mjs" 9333 fits; sleep 3; photo 4-history
+$ADB shell settings put system accelerometer_rotation 0; $ADB shell settings put system user_rotation 1; sleep 5; photo 5-sideways
+node "$HERE/check.mjs" 9333 fits; $ADB shell settings put system user_rotation 0; sleep 5; node "$HERE/check.mjs" 9333 fits
 if $ADB logcat -b crash -d | grep -q "$APP"; then echo "It crashed:"; $ADB logcat -b crash -d | tail -40; exit 1; fi
 echo "Android app ok"

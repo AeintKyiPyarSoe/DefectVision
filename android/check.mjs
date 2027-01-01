@@ -1,6 +1,7 @@
 // Uses the app from outside, through the debugging port that test phones give every web view.
 //   node android/check.mjs PORT inspect EXPECTED PROOF   the same answers as the PC, then reports, limits, search and delete
 //   node android/check.mjs PORT tap SELECTOR             a real tap, which opening files and the camera needs
+//   node android/check.mjs PORT fits                     the whole width can be seen, upright or sideways
 //   node android/check.mjs PORT saved                    earlier inspections are still there
 import { readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -44,6 +45,9 @@ if (what === "tap") {
   const [x, y] = await run(`(() => { const e = document.querySelector(${JSON.stringify(a)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   await pause(500);
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+} else if (what === "fits") {
+  const s = await run("({ scale: visualViewport.scale, seen: visualViewport.width, page: document.documentElement.scrollWidth, sideways: innerWidth > innerHeight })");
+  console.log(JSON.stringify(s)); assert(Math.abs(s.scale - 1) < 0.02 && s.page <= s.seen + 1, "part of the page is out of sight");
 } else if (what === "saved") {
   const list = (await get("/api/inspections")).body;
   assert(list.total >= 9, `only ${list.total} inspections are left`);
