@@ -7,3 +7,12 @@ data/
 .ultralytics/
 *.pt
 !models/*.pt
+build/
+dist/
+# made by packaging/licences.py
+defectvision/web/licences.txt
+android/.gradle/
+android/**/build/
+android/local.properties
+keys/
+*.jks

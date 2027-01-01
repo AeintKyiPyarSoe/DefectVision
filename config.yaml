@@ -3,8 +3,12 @@
 # "verdict" sections here.
 
 models:
-  detector: models/yolo_defects.pt
-  segmenter: models/unet_defects.pt
+  detector: models/yolo_defects.onnx
+  segmenter: models/unet_defects.onnx
+  # Shown in the app and on every report. Empty it once the models are trained on photos of your own parts.
+  notice: >-
+    Example models, trained on computer-made pictures. Do not accept or reject real parts with them
+    before training on your own photos.
 
 # How many millimetres one image pixel covers. Measure this for your own camera:
 # photograph a ruler at the working distance, then divide millimetres by pixels.
@@ -17,7 +21,7 @@ inference:
   trained_mm_per_pixel: 0.10  # scale of the training pictures; photos are resized to match it. Change after retraining
   max_enlarge: 2.0       # enlarging more than this only adds blur
   max_side: 3072         # and photos are never worked on larger than this, to keep it quick
-  detector_conf: 0.20 
+  detector_conf: 0.20
   mask_threshold: 0.50
   segment_only_conf: 0.95     # U-Net finding with no YOLO box: minimum mean probability
   segment_only_min_area: 100  # and minimum pixels

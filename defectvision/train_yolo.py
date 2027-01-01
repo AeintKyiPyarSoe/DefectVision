@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import argparse
-import shutil
 from pathlib import Path
 
-from .config import ROOT  # also sets the Ultralytics environment, so it must come first
+from . import training
+from .config import ROOT
 
 
 def main():
@@ -22,22 +22,19 @@ def main():
     p.add_argument("--name", default="yolo")
     a = p.parse_args()
 
-    from ultralytics import YOLO, settings
-    settings.update({"sync": False})  # no usage statistics
-
     weights = Path(a.weights)
     if not weights.exists():
         weights = ROOT / "models" / "pretrained" / a.weights
         weights.parent.mkdir(parents=True, exist_ok=True)
-    model = YOLO(str(weights))
+    model = training.ultralytics().YOLO(str(weights))
     # Defects have no "up", so flip both ways. Colour matters for corrosion, so hue barely moves.
     model.train(data=str(a.data), epochs=a.epochs, batch=a.batch, imgsz=a.imgsz, device=a.device, workers=a.workers,
                 project=str(ROOT / "runs"), name=a.name, exist_ok=True, seed=0, fraction=a.fraction,
                 fliplr=0.5, flipud=0.5, hsv_h=0.01, hsv_s=0.3, hsv_v=0.3, scale=0.3, mosaic=0.7,
                 close_mosaic=max(1, a.epochs // 4), cos_lr=True, plots=True)
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ROOT / "runs" / a.name / "weights" / "best.pt", a.out)
-    print("saved", a.out)
+    training.save_clean(ROOT / "runs" / a.name / "weights" / "best.pt", a.out)
+    print("saved", a.out, "- now run: python -m defectvision.export")
 
 
 if __name__ == "__main__":

@@ -44,9 +44,9 @@ def decide(defects: list[dict], quality: dict, cfg: dict) -> dict:
     if sure:
         verdict = "fail"
         reasons += [f"Defect {d['id']}: {d['severity']} {d['type']}, {d['reason']}." for d in sure]
-    elif sum(not d["needs_review"] for d in notable) > rule["max_moderate"]:
+    elif (count := sum(not d["needs_review"] for d in notable)) > rule["max_moderate"]:
         verdict = "fail"
-        reasons.append(f"{len(notable)} defects at moderate level or above; the limit is {rule['max_moderate']}.")
+        reasons.append(f"{count} defects at moderate level or above; the limit is {rule['max_moderate']}.")
     elif notable or doubtful or not quality["ok"]:
         verdict = "review"
         reasons += [f"Defect {d['id']}: {d['severity']} {d['type']}, {d['reason']}." for d in notable if not d["needs_review"]]

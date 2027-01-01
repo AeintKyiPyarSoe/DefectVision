@@ -7,16 +7,11 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import torch
 
-from .config import CLASSES, ROOT, load_config
+from .config import CLASSES, ROOT, defaults, load_config
+from .engine import Detector, ModelsMissing, Segmenter  # noqa: F401  (ModelsMissing is imported from here by the apps)
 from .measure import check_quality, measure, place_name, polygons
 from .severity import decide, grade
-from .unet import load_unet, to_tensor
-
-
-class ModelsMissing(RuntimeError):
-    pass
 
 
 def window_starts(length: int, tile: int, overlap: int) -> list[int]:
@@ -83,18 +78,9 @@ def shape_from_box(b: dict, fg) -> np.ndarray:
 
 class Inspector:
     def __init__(self, detector: Path | None = None, segmenter: Path | None = None):
-        cfg = load_config()["models"]
-        detector, segmenter = Path(detector or ROOT / cfg["detector"]), Path(segmenter or ROOT / cfg["segmenter"])
-        for path in (detector, segmenter):
-            if not path.exists():
-                raise ModelsMissing(f"Model file missing: {path}. Train the models first (see README).")
-        from ultralytics import YOLO, settings
-        if settings["sync"]:
-            settings.update({"sync": False})  # send no usage data
-        self.yolo = YOLO(str(detector))
-        if list(self.yolo.names.values()) != CLASSES:
-            raise ValueError(f"{detector} was trained for {list(self.yolo.names.values())}, expected {CLASSES}.")
-        self.unet = load_unet(segmenter).to(memory_format=torch.channels_last)
+        cfg = defaults()["models"]
+        self.detector = Detector(Path(detector or ROOT / cfg["detector"]))
+        self.segmenter = Segmenter(Path(segmenter or ROOT / cfg["segmenter"]))
         self.lock = threading.Lock()  # the models are shared between web requests
 
     # ----- the two networks -----
@@ -112,29 +98,26 @@ class Inspector:
         if len(spots) > 1:
             views.append((img, 0, 0))  # the whole picture too, for defects longer than one window
         for view, ox, oy in views:
-            r = self.yolo.predict(np.ascontiguousarray(view), imgsz=t, conf=inf["detector_conf"], iou=0.5,
-                                  device="cpu", verbose=False)[0].boxes
-            for box, conf, cls in zip(r.xyxy.tolist(), r.conf.tolist(), r.cls.tolist()):
+            for cls, conf, box in self.detector(view, inf["detector_conf"]):
                 x0, y0, x1, y1 = box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy
                 x0, x1, y0, y1 = max(0, x0), min(w, x1), max(0, y0), min(h, y1)
                 if x1 - x0 >= 2 and y1 - y0 >= 2:
-                    found.append({"type": CLASSES[int(cls)], "conf": conf, "box": [x0, y0, x1, y1]})
+                    found.append({"type": CLASSES[cls], "conf": conf, "box": [x0, y0, x1, y1]})
         return merge_boxes(found)
 
-    @torch.inference_mode()
     def _segment(self, img, inf):
         """Class probabilities (7, H, W). Overlapping windows are blended so no seams show."""
         padded, spots = self._tiles(img, inf)
         t = inf["tile"]
         ramp = np.minimum(np.arange(t) + 1, np.arange(t)[::-1] + 1).clip(max=inf["overlap"] // 2) / (inf["overlap"] // 2)
-        weight = torch.from_numpy(np.outer(ramp, ramp).astype(np.float32))
-        total = torch.zeros(len(CLASSES) + 1, *padded.shape[:2])
-        norm = torch.zeros(padded.shape[:2])
+        weight = np.outer(ramp, ramp).astype(np.float32)
+        total = np.zeros((len(CLASSES) + 1, *padded.shape[:2]), np.float32)
+        norm = np.zeros(padded.shape[:2], np.float32)
         for y, x in spots:
-            p = self.unet(to_tensor(padded[y:y + t, x:x + t]).to(memory_format=torch.channels_last)).softmax(1)[0]
-            total[:, y:y + t, x:x + t] += p * weight
+            total[:, y:y + t, x:x + t] += self.segmenter(padded[y:y + t, x:x + t]) * weight
             norm[y:y + t, x:x + t] += weight
-        return (total / norm).numpy()[:, :img.shape[0], :img.shape[1]]
+        total /= norm
+        return total[:, :img.shape[0], :img.shape[1]]
 
     # ----- joining them -----
 

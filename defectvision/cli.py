@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-import cv2
-import numpy as np
-
 from . import report, store
+from .config import SettingsDamaged
+from .photo import TYPES, BadPhoto, decode
 from .pipeline import Inspector, ModelsMissing
-
-TYPES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):  # Windows would stop at a Thai file name when the output goes to a file
+        if hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("path", type=Path, help="a photo, or a folder of photos")
     p.add_argument("--batch", default="")
@@ -22,21 +23,23 @@ def main():
     a = p.parse_args()
     if not a.path.exists():
         raise SystemExit(f"Not found: {a.path}")
-    if a.mm_per_pixel is not None and a.mm_per_pixel <= 0:
-        raise SystemExit("--mm-per-pixel must be above zero.")
+    if a.mm_per_pixel is not None and not 0.0001 <= a.mm_per_pixel <= 100:
+        raise SystemExit("--mm-per-pixel must be between 0.0001 and 100.")
     files = sorted(f for f in a.path.iterdir() if f.suffix.lower() in TYPES) if a.path.is_dir() else [a.path]
     if not files:
         raise SystemExit(f"No photos in {a.path}")
     try:
         inspector = Inspector()
-    except ModelsMissing as e:
+    except (ModelsMissing, SettingsDamaged) as e:
         raise SystemExit(str(e))
     a.reports.mkdir(parents=True, exist_ok=True)
-    tally = {"pass": 0, "review": 0, "fail": 0}
+    tally, skipped = {"pass": 0, "review": 0, "fail": 0}, 0
     for f in files:
-        img = cv2.imdecode(np.fromfile(f, np.uint8), cv2.IMREAD_COLOR) if f.stat().st_size else None
-        if img is None:
-            print(f"SKIPPED {f.name}: not a readable photo")
+        try:
+            img = decode(f.read_bytes())
+        except (BadPhoto, OSError) as e:
+            skipped += 1
+            print(f"SKIPPED {f.name}: {e}")
             continue
         r = store.save(inspector.inspect(img, mm_per_pixel=a.mm_per_pixel), img, f.stem, a.batch, f.name)
         (a.reports / f"{r['id']}.pdf").write_bytes(report.part_report(r))
@@ -46,7 +49,9 @@ def main():
         name = "".join(c if c.isalnum() or c in "-_" else "_" for c in a.batch) or "all"
         (a.reports / f"batch-{name}.pdf").write_bytes(report.batch_report(a.batch))
         (a.reports / f"batch-{name}.csv").write_text(store.export_csv(a.batch), encoding="utf-8-sig", newline="")
-    print(f"\n{tally['pass']} passed, {tally['review']} to review, {tally['fail']} failed. Reports: {a.reports.resolve()}")
+    print(f"\n{tally['pass']} passed, {tally['review']} to review, {tally['fail']} failed, {skipped} skipped. Reports: {a.reports.resolve()}")
+    if skipped:
+        raise SystemExit(1)  # so a script that calls this notices that not every part was checked
 
 
 if __name__ == "__main__":

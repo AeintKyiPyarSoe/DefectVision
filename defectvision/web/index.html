@@ -25,7 +25,10 @@
       <label class="drop" id="drop">
         <input type="file" id="files" accept="image/*,.tif,.tiff,.bmp" multiple>
         <strong>Choose photos</strong>
-        <span>or drop them anywhere on this page</span>
+        <span id="drop-hint">or drop them anywhere on this page</span>
+      </label>
+      <label class="button camera" id="camera" hidden>Take a photo
+        <input type="file" id="camera-file" accept="image/*" capture="environment">
       </label>
       <label class="field">Part number
         <input id="part" maxlength="80" autocomplete="off" placeholder="File name if left empty">
@@ -66,6 +69,7 @@
 
     <aside class="findings" id="findings" aria-live="polite">
       <p class="quiet">The result and every defect found will be listed here.</p>
+      <p class="notice" data-notice hidden></p>
     </aside>
   </section>
 
@@ -104,6 +108,12 @@
       <div class="actions"><button class="button primary">Save limits</button> <button type="button" class="button" id="limits-reset">Restore the example values</button></div>
     </form>
   </section>
+
+  <footer class="about" id="about" hidden>
+    <p><strong id="version">DefectVision</strong>, free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL 3.0</a>, without any warranty.
+      <a id="source" target="_blank" rel="noopener">Source code</a> <a id="licences" href="licences.txt" target="_blank" hidden>Licences of the software inside</a></p>
+    <p>Photos and results stay on this device.</p>
+  </footer>
 </main>
 <div class="tip" id="tip" role="tooltip" hidden></div>
 <script type="module" src="app.js"></script>

@@ -51,6 +51,9 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .drop:hover, .dragging .drop { background: #cfdaf2; border-color: var(--blue); }
 .drop:focus-within { outline: 3px solid #5b86e5; outline-offset: 2px; }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.camera { position: relative; min-height: 44px; }
+.camera input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.camera:focus-within { outline: 3px solid #5b86e5; outline-offset: 2px; }
 .samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .samples button { padding: 0; min-height: 0; aspect-ratio: 1; overflow: hidden; }
 .samples img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -97,6 +100,8 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .finding .rest { grid-column: 2; font-size: 14px; }
 .finding .muted { color: var(--muted); }
 .warn { color: var(--review); }
+.notice { padding: 10px 12px; border: 1px solid #d9b45b; border-radius: 4px; background: #fff3d6; font-size: 14px; }
+.delete { margin-left: auto; }
 .gauge { grid-column: 2; position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin: 8px 0 4px; }
 .gauge i { height: 6px; background: #dfe4e8; } .gauge i:first-child { border-radius: 3px 0 0 3px; } .gauge i:nth-child(4) { border-radius: 0 3px 3px 0; }
 .gauge b { position: absolute; top: -4px; width: 3px; height: 14px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
@@ -134,6 +139,8 @@ th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .rule { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; }
 .form-note { min-height: 1.5em; } .form-note.bad { color: var(--fail); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.about { width: 100%; max-width: 1100px; margin: auto auto 0; padding: 0 20px 24px; color: var(--muted); font-size: 14px; }
+.about a { margin-right: 8px; }
 
 @media (max-width: 1250px) { .bench { grid-template-columns: 215px minmax(0, 1fr) 320px; } }
 @media (max-width: 1000px) {

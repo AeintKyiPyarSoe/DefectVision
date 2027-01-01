@@ -1,13 +1,11 @@
-# On a CPU-only machine install torch first with:
-#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-torch
-torchvision
-ultralytics
-fastapi
-uvicorn[standard]
-python-multipart
-reportlab
-pyyaml
-scikit-image
-pytest
-httpx
+# What the app needs to run. Training needs requirements-train.txt as well.
+numpy==2.5.5
+opencv-python==5.1.0.95
+onnxruntime==1.32.0
+pillow==13.0.0
+fastapi==0.168.5
+uvicorn==0.58.0
+python-multipart==0.0.37
+reportlab==5.2.0
+PyYAML==6.0.5
+pywebview==6.2.1; sys_platform == "win32"

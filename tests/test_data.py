@@ -1,12 +1,10 @@
 import cv2
 import numpy as np
 import pytest
-import torch
 
 from defectvision.config import CLASSES
 from defectvision.convert import convert
 from defectvision.synth import SURFACES, UNSEEN_SURFACE, make_sample
-from defectvision.unet import UNet, load_unet, save_unet, to_tensor
 
 
 @pytest.mark.parametrize("name", CLASSES)
@@ -23,6 +21,8 @@ def test_samples_repeat_and_surfaces_work():
 
 
 def test_unet_shape_and_reload(tmp_path):
+    torch = pytest.importorskip("torch", reason="only needed for training")
+    from defectvision.unet import UNet, load_unet, save_unet, to_tensor
     net = UNet(base=8).eval()
     x = to_tensor(np.random.default_rng(0).integers(0, 255, (64, 96, 3), np.uint8))
     save_unet(net, tmp_path / "u.pt")

@@ -123,6 +123,7 @@ def main():
                 save_unet(model, a.out, val_dice=best, epoch=epoch)
                 line += "  saved"
         print(line, flush=True)
+    print("Now run: python -m defectvision.export")
 
 
 if __name__ == "__main__":

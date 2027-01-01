@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from skimage.morphology import skeletonize
 
 
 def check_quality(bgr, cfg: dict) -> dict:
@@ -23,6 +22,29 @@ def check_quality(bgr, cfg: dict) -> dict:
         warnings.append("Large areas are pure black or white, so defects there cannot be seen.")
     return {"sharpness": round(sharp, 1), "brightness": round(bright, 1), "clipped": round(clipped, 3),
             "ok": not warnings, "warnings": warnings}
+
+
+# Zhang-Suen thinning with the lookup table of scikit-image (BSD-3-Clause, see THIRD_PARTY.md), which keeps thin
+# diagonal lines at full length. Each neighbour of a pixel has its own bit, and the sum is a place in the table:
+# 0 keep the pixel, 1 drop it in the first half step, 2 in the second, 3 in both.
+NEIGHBOURS = np.array([[1, 2, 4], [128, 0, 8], [64, 32, 16]], np.float32)
+THINNING = np.array([int(c) for c in (
+    "0001001300311013000000002020303300000000300000000000000020003022"
+    "0000000000000000000000000000000020000000200020003000000030003020"
+    "0031001300000001000000000000000131000000000000002000000000000000"
+    "2313001300000001000000000000000023010001000000003301000022002000")], np.uint8)
+
+
+def skeletonize(mask) -> np.ndarray:
+    """Thin a shape to lines one pixel wide."""
+    m, changed = mask.astype(np.uint8), True
+    while changed:
+        changed = False
+        for table in ((THINNING & 1), (THINNING >> 1)):
+            gone = cv2.LUT(cv2.filter2D(m, cv2.CV_8U, NEIGHBOURS, borderType=cv2.BORDER_CONSTANT), table) & m
+            if gone.any():
+                m, changed = m - gone, True
+    return m > 0
 
 
 def path_length(mask) -> float:

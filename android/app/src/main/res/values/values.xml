@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DefectVision</string>
+    <color name="blue">#1c3f94</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/blue</item>
+        <item name="android:colorPrimary">@color/blue</item>
+        <item name="android:colorAccent">#4aa3e8</item>
+        <item name="android:statusBarColor">@color/blue</item>
+        <item name="android:navigationBarColor">@color/blue</item>
+    </style>
+</resources>

@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import shutil
 import sqlite3
 import uuid
 from contextlib import closing
@@ -50,6 +51,9 @@ def save(result: dict, bgr, part: str, batch: str, filename: str) -> dict:
     (out / "photo.jpg").write_bytes(cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes())
     (out / "overlay.jpg").write_bytes(
         cv2.imencode(".jpg", draw_overlay(bgr, result["defects"]), [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes())
+    k = 160 / max(bgr.shape[:2])
+    small = cv2.resize(draw_overlay(bgr, result["defects"]), None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else bgr
+    (out / "small.jpg").write_bytes(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes())
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     with _db() as db, db:
         db.execute("INSERT INTO inspections VALUES (?,?,?,?,?,?,?,?)",
@@ -64,10 +68,24 @@ def load(iid: str) -> dict | None:
     with _db() as db:  # the id must be one we issued, so it can never be a path from outside
         if not db.execute("SELECT 1 FROM inspections WHERE id=?", (iid,)).fetchone():
             return None
-    return json.loads((folder(iid) / "result.json").read_text(encoding="utf-8"))
+    try:
+        return json.loads((folder(iid) / "result.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # the files were removed or damaged outside the app
+        return None
 
 
-def listing(verdict="", batch="", search="", limit=100, offset=0) -> dict:
+def delete(iid: str) -> bool:
+    """Remove an inspection with its photo."""
+    with _db() as db, db:
+        if not db.execute("DELETE FROM inspections WHERE id=?", (iid,)).rowcount:
+            return False
+        db.execute("DELETE FROM defects WHERE inspection=?", (iid,))
+    shutil.rmtree(folder(iid), ignore_errors=True)
+    return True
+
+
+def listing(verdict="", batch="", search="", limit=-1, offset=0) -> dict:
+    """Newest first. A limit of -1 returns everything."""
     where, args = ["1=1"], []
     if verdict:
         where.append("verdict=?"); args.append(verdict)
@@ -113,8 +131,9 @@ def export_csv(batch="") -> str:
     w = csv.writer(out)
     w.writerow(["inspection", "date", "part", "batch", "verdict", "defect", "type", "severity", "score", "confidence",
                 "area_mm2", "length_mm", "width_mm", "diameter_mm", "x_mm", "y_mm", "location", "needs_review"])
-    for row in reversed(listing(batch=batch, limit=100_000)["items"]):
-        r = load(row["id"])
+    for row in reversed(listing(batch=batch)["items"]):
+        if (r := load(row["id"])) is None:
+            continue
         head = [r["id"], r["created"], _safe_cell(r["part"]), _safe_cell(r["batch"]), r["verdict"]]
         for d in r["defects"] or [None]:
             w.writerow(head + ([""] * 13 if d is None else [

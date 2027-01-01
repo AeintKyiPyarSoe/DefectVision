@@ -51,3 +51,9 @@ def test_doubtful_findings_and_bad_photos_never_pass(cfg):
 def test_fail_level_setting_is_used(cfg):
     cfg["verdict"]["fail_at"] = "critical"
     assert verdict(cfg, [defect(severity="severe", score=60)]) != "pass"
+
+
+def test_the_count_in_the_reason_leaves_out_doubtful_defects(cfg):
+    moderate = defect(severity="moderate", score=30)
+    r = decide([moderate] * 3 + [{**moderate, "needs_review": True}], GOOD, cfg)
+    assert r["verdict"] == "fail" and r["reasons"][0].startswith("3 defects")

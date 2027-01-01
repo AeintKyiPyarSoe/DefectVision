@@ -18,9 +18,34 @@ function el(tag, props = {}, ...kids) {
   return node;
 }
 
+/* In the Android app a request with a body goes through the app itself, because its web view drops bodies. */
+const phone = window.DefectVisionPhone;
+const replies = new Map();
+window.phoneReply = (id, status, text) => {
+  replies.get(id)?.({ ok: status < 300, status, json: async () => JSON.parse(text) });
+  replies.delete(id);
+};
+const asText = (file) => new Promise((done, fail) => {
+  const r = new FileReader();
+  r.onload = () => done(r.result.slice(r.result.indexOf(",") + 1));
+  r.onerror = () => fail(new Error("The photo could not be opened."));
+  r.readAsDataURL(file);
+});
+async function request(path, options) {
+  if (!phone || !options?.method) return fetch(path, options);
+  let body = options.body ?? "";
+  if (body instanceof FormData) {
+    const fields = Object.fromEntries(body), file = fields.photo;
+    if (file.size > 30 * 1024 * 1024) throw new Error("The photo is over 30 MB.");
+    body = JSON.stringify({ ...fields, photo: await asText(file), name: file.name });
+  }
+  const id = crypto.randomUUID();
+  return new Promise((done) => { replies.set(id, done); phone.send(id, options.method, path, body); });
+}
+
 async function api(path, options) {
   let res;
-  try { res = await fetch(path, options); } catch { throw new Error("The app is not running. Start it again, then retry."); }
+  try { res = await request(path, options); } catch (e) { throw e instanceof TypeError ? new Error("The app is not running. Start it again, then retry.") : e; }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(typeof body.detail === "string" ? body.detail : `The request failed (${res.status}).`);
@@ -60,7 +85,10 @@ function zoomBy(f, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2, anim
   moveTo({ k, x: cx - (cx - view.x) * r, y: cy - (cy - view.y) * r }, animate);
 }
 
+const zoomedIn = () => view.k > minZoom() * 1.05;
+
 function paint() {
+  svg.style.touchAction = current && zoomedIn() ? "none" : "pan-y"; // at full view one finger still scrolls the page
   world.setAttribute("transform", `translate(${view.x} ${view.y}) scale(${view.k})`);
   for (const tag of world.querySelectorAll(".tag")) tag.setAttribute("transform", `translate(${tag.dataset.x} ${tag.dataset.y}) scale(${1 / view.k})`);
   ruler($("ruler-x"), view.x, true);
@@ -117,10 +145,33 @@ function select(id) {
   if (d) document.querySelector(`.finding[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
 }
 
-let drag = null, dragged = false;
-svg.addEventListener("pointerdown", (e) => { if (current && e.button === 0) { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; dragged = false; } });
+let drag = null, dragged = false, pinch = null;
+const fingers = new Map();
+const spread = () => {
+  const [a, b] = fingers.values(), r = stage.getBoundingClientRect();
+  return { far: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+};
+svg.addEventListener("pointerdown", (e) => {
+  if (!current || e.pointerType !== "touch") return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size === 2) { pinch = spread(); drag = null; dragged = true; }
+});
 addEventListener("pointermove", (e) => {
-  if (drag && e.pointerType !== "touch") {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!pinch || fingers.size !== 2 || !current) return;
+  const now = spread(), k = Math.min(Math.max((view.k * now.far) / pinch.far, minZoom() * 0.8), 40), r = k / view.k;
+  moveTo({ k, x: now.x - (pinch.x - view.x) * r, y: now.y - (pinch.y - view.y) * r }, false);
+  pinch = now;
+});
+for (const end of ["pointerup", "pointercancel"]) addEventListener(end, (e) => {
+  fingers.delete(e.pointerId);
+  if (fingers.size < 2) pinch = null;
+  if (end === "pointercancel") drag = null;
+});
+svg.addEventListener("pointerdown", (e) => { if (fingers.size < 2 && current && e.button === 0) { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; dragged = false; } });
+addEventListener("pointermove", (e) => {
+  if (drag && !pinch && (e.pointerType !== "touch" || zoomedIn())) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 4) { dragged = true; svg.classList.add("dragging"); }
     if (dragged) moveTo({ k: view.k, x: drag.vx + dx, y: drag.vy + dy }, false);
@@ -167,7 +218,9 @@ function showResult(r) {
   const base = `/api/inspections/${r.id}/report`;
   $("findings").replaceChildren(
     el("div", { class: `verdict ${r.verdict}` }, el("strong", {}, cap(r.verdict)), el("ul", {}, r.reasons.map((t) => el("li", {}, t)))),
-    el("div", { class: "downloads" }, el("a", { class: "button primary", href: `${base}.pdf` }, "Download report (PDF)"), el("a", { class: "button", href: `${base}.json` }, "Data (JSON)")),
+    el("div", { class: "downloads" }, el("a", { class: "button primary", href: `${base}.pdf` }, "Download report (PDF)"), el("a", { class: "button", href: `${base}.json` }, "Data (JSON)"),
+      el("button", { type: "button", class: "delete", onclick: () => remove(r) }, "Delete")),
+    notice && el("p", { class: "notice" }, notice),
     el("p", { class: "quiet" }, [r.batch && `Batch ${r.batch}`, new Date(r.created).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }), `checked in ${r.seconds} s`].filter(Boolean).join(", ")),
     r.defects.length > 0 && el("h2", { style: "margin:0" }, plural(r.defects.length, "defect")),
     el("ol", { class: "list" }, r.defects.map((d) => el("li", {},
@@ -180,9 +233,19 @@ function showResult(r) {
         d.needs_review && el("span", { class: "rest warn" }, `Check by eye: ${d.review_reason}`))))));
 }
 
+async function remove(r) {
+  if (!confirm(`Delete the inspection of ${r.part} and its photo? This cannot be undone.`)) return;
+  try { await api(`/api/inspections/${r.id}`, { method: "DELETE" }); } catch (e) { $("problem").textContent = e.message; $("problem").hidden = false; return; }
+  const at = queue.findIndex((q) => q.id === r.id);
+  if (at >= 0) queue.splice(at, 1);
+  note("Choose a photo or a sample part to inspect it.");
+  history.replaceState(null, "", "#/");
+  drawQueue();
+}
+
 /* ---------- queue ---------- */
 const queue = [];
-let running = false;
+let running = false, notice = "";
 
 function drawQueue() {
   $("queue-box").hidden = !queue.length;
@@ -236,6 +299,7 @@ async function run() {
 }
 
 $("files").onchange = (e) => { add([...e.target.files]); e.target.value = ""; };
+$("camera-file").onchange = $("files").onchange;
 $("intake").onsubmit = (e) => e.preventDefault();
 addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); document.body.classList.add("dragging"); } });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
@@ -250,7 +314,7 @@ async function loadHistory(more = false) {
   const { items, total } = await api(`/api/inspections?${q}`);
   if (mine !== historyRun) return; // a newer search has started
   const rows = items.map((i) => el("tr", { onclick: (e) => { if (!e.target.closest("a")) location.hash = `#/i/${i.id}`; } },
-    el("td", {}, el("img", { src: `/api/inspections/${i.id}/overlay.jpg`, alt: "", loading: "lazy" })),
+    el("td", {}, el("img", { src: `/api/inspections/${i.id}/small.jpg`, alt: "", loading: "lazy" })),
     el("td", {}, el("a", { href: `#/i/${i.id}` }, i.part)), el("td", {}, i.batch || "–"),
     el("td", {}, new Date(i.created).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })),
     el("td", {}, el("span", { class: "mark", style: `--c:var(--${i.verdict})` }, cap(i.verdict))),
@@ -335,6 +399,7 @@ function nav(page) {
     const a = document.querySelector(`[data-nav=${p}]`);
     p === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   }
+  $("about").hidden = page === "inspect";
 }
 const guard = (fn) => async (...args) => { try { $("problem").hidden = true; await fn(...args); } catch (e) { $("problem").textContent = e.message; $("problem").hidden = false; } };
 const route = guard(async () => {
@@ -352,8 +417,14 @@ const route = guard(async () => {
 addEventListener("hashchange", route);
 
 guard(async () => {
-  const [status, settings] = await Promise.all([api("/api/status"), api("/api/settings")]);
-  drawLimits(settings);
+  const status = await api("/api/status");
+  notice = status.notice;
+  for (const n of document.querySelectorAll("[data-notice]")) { n.textContent = notice; n.hidden = !notice; }
+  $("version").textContent = `DefectVision ${status.version}`;
+  $("source").href = status.source;
+  $("licences").hidden = !status.licences;
+  $("camera").hidden = !phone;
+  if (phone) $("drop-hint").textContent = "from this phone";
   $("samples-box").hidden = !status.samples.length;
   $("samples").replaceChildren(...status.samples.map((name) => {
     const label = name.replace(/\.jpg$/, "").replace(/^\d+-/, "").replaceAll("-", " ");
@@ -364,4 +435,5 @@ guard(async () => {
   }));
   await route();
   if (status.problem) throw new Error(status.problem);
+  if (!location.hash.startsWith("#/limits")) drawLimits(await api("/api/settings"));
 })();

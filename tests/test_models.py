@@ -5,10 +5,11 @@ import pytest
 
 from defectvision.config import ROOT
 from defectvision.pipeline import Inspector
+from defectvision.engine import keep_best
 from defectvision.synth import make_sample
 
 pytestmark = pytest.mark.skipif(
-    not ((ROOT / "models/yolo_defects.pt").exists() and (ROOT / "models/unet_defects.pt").exists()), reason="models not trained")
+    not ((ROOT / "models/yolo_defects.onnx").exists() and (ROOT / "models/unet_defects.onnx").exists()), reason="models not trained")
 
 
 @pytest.fixture(scope="module")
@@ -49,3 +50,29 @@ def test_a_partly_outlined_crack_still_fails(inspector):
     """Any crack is severe, so doubt about its length must not soften the verdict."""
     r = inspector.inspect(cv2.imread(str(ROOT / "samples" / "01-cracked-casting.jpg")))
     assert r["verdict"] == "fail"
+
+
+def test_overlapping_boxes_of_one_type_become_one():
+    def row(x, y, kind, score):
+        return [x, y, 40, 40, *[score if k == kind else 0 for k in range(6)]]
+    kept = keep_best(np.array([row(50, 50, 0, .6), row(52, 50, 0, .9), row(52, 50, 1, .8), row(150, 50, 0, .5), row(9, 9, 0, .1)], np.float32), 0.2, 0.5)
+    assert [(k, round(p, 1)) for k, p, _ in kept] == [(0, .9), (1, .8), (0, .5)] and kept[0][2] == [32, 30, 72, 70]
+    assert keep_best(np.zeros((0, 10), np.float32), 0.2, 0.5) == []
+
+
+def test_exported_models_match_the_trained_ones():
+    torch = pytest.importorskip("torch", reason="only needed for training")
+    from defectvision.unet import load_unet, to_tensor
+    img = make_sample(910001, kind="painted", classes=["scratch"])[0]
+    with torch.no_grad():
+        want = load_unet(ROOT / "models/unet_defects.pt")(to_tensor(img)).softmax(1)[0].numpy()
+    assert np.abs(Inspector().segmenter(img) - want).max() < 1e-3
+
+
+def test_sizes_are_the_same_as_scikit_image_gives():
+    skimage = pytest.importorskip("skimage.morphology", reason="only a cross-check")
+    from defectvision.measure import skeletonize
+    rng = np.random.default_rng(0)
+    for _ in range(20):
+        m = np.pad(cv2.GaussianBlur(rng.standard_normal((120, 120)).astype(np.float32), (0, 0), 4) > 0.02, 1)
+        assert (skeletonize(m) == skimage.skeletonize(m)).all()

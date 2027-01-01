@@ -1,0 +1,99 @@
+name: Apps
+
+# Builds the Windows and Android apps and uses them like a person would. A version tag such as v1.0.0 also publishes them.
+on:
+  workflow_dispatch:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+concurrency: { group: "apps-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt" }
+      - run: pip install -r requirements-dev.txt pyinstaller==6.22.3
+      - run: python -m pytest -q
+      - name: Build the app
+        run: |
+          export VERSION=$(python packaging/version.py); echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then echo "::error::The tag is $GITHUB_REF_NAME but the app says $VERSION"; exit 1; fi
+          python packaging/licences.py windows defectvision/web/licences.txt
+          pyinstaller --noconfirm --log-level WARN packaging/defectvision.spec
+      - name: Build the installer and the portable zip
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          & $iscc /Qp "/DVersion=$env:VERSION" packaging\defectvision.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory out | Out-Null
+          Move-Item dist\*-setup.exe out
+          Compress-Archive dist\DefectVision "out\DefectVision-$env:VERSION-windows-x64-portable.zip"
+          Get-ChildItem out | ForEach-Object { "$($_.Name): $([math]::Round($_.Length / 1MB)) MB" }
+      - name: Use the folder, then install and use that
+        run: |
+          python packaging/check_app.py dist/DefectVision
+          python packaging/check_app.py out/DefectVision-$VERSION-windows-x64-setup.exe
+      - uses: actions/upload-artifact@v7
+        with: { name: app-windows, path: out, retention-days: 7, compression-level: 0 }
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt" }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: "9.9.4" }
+      - name: Gather the files and the answers to compare with
+        run: pip install -r requirements.txt && python packaging/android_assets.py && python android/expected.py build/expected
+      - name: Build the app
+        env: { KEYSTORE_B64: "${{ secrets.KEYSTORE_B64 }}", KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}", BUILD_NUMBER: "${{ github.run_number }}" }
+        run: |
+          export VERSION=$(python packaging/version.py)
+          mkdir -p out proof test
+          if [ -n "$KEYSTORE_B64" ]; then
+            export KEYSTORE_FILE="$RUNNER_TEMP/defectvision.jks"; echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then echo "::error::A release needs the signing key"; exit 1; fi
+          gradle -p android assembleRelease -Pabis=x86_64 --no-daemon -q
+          cp android/app/build/outputs/apk/release/app-release.apk test/virtual.apk
+          gradle -p android assembleRelease --no-daemon -q
+          APK=out/DefectVision-$VERSION-android.apk; cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          rm -f "$KEYSTORE_FILE"
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOLS/apksigner" verify --print-certs "$APK" | grep -E "DN|SHA-256"
+          "$TOOLS/aapt2" dump badging "$APK" | tee test/badging | grep -E "^package|sdkVersion|uses-permission|application-label:|native-code"
+          if grep -q uses-permission test/badging; then echo "::error::The app asks for a permission"; exit 1; fi
+          ls -l out test
+      - name: Use it on a virtual phone
+        run: bash android/try.sh test/virtual.apk build/expected proof
+      - uses: actions/upload-artifact@v7
+        with: { name: app-android, path: out, retention-days: 7, compression-level: 0 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: proof-android, path: proof, retention-days: 7, if-no-files-found: ignore }
+
+  release:
+    needs: [windows, android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { pattern: app-*, path: out, merge-multiple: true }
+      - name: Publish the release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          (cd out && sha256sum * | tee ../SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" out/* SHA256SUMS.txt --title "DefectVision ${GITHUB_REF_NAME#v}" --notes-file packaging/release_notes.md --verify-tag

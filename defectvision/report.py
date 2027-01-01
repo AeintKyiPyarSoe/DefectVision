@@ -17,7 +17,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from . import __version__, store
-from .config import CLASSES, LEVELS
+from .config import CLASSES, LEVELS, load_notice
 from .severity import ACTIONS
 
 INK, MUTED, LINE, PALE = (colors.HexColor(c) for c in ("#17212b", "#5a6875", "#cfd6dc", "#f2f4f6"))
@@ -104,6 +104,9 @@ def _facts(pairs, columns=4):
 
 
 def _finish(story, title) -> bytes:
+    if notice := load_notice():
+        story = [*story, Spacer(1, 8), P(_t(notice), _style(8, colors.HexColor("#a86200"), True))]
+
     def footer(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7.5)
@@ -186,7 +189,7 @@ def part_report(r: dict) -> bytes:
 
 def batch_report(batch: str) -> bytes:
     s = store.stats(batch)
-    items = store.listing(batch=batch, limit=2000)["items"]
+    items = store.listing(batch=batch)["items"]
     dates = [i["created"] for i in items]
     story = [_banner("Batch inspection report", f"Batch {_t(batch)}" if batch else "All inspections"), Spacer(1, 7),
              _facts([("Parts inspected", s["total"]), ("Passed", s["pass"]), ("To review", s["review"]), ("Failed", s["fail"]),

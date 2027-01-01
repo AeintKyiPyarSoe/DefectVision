@@ -1,0 +1,39 @@
+plugins { id "com.android.application" }
+
+// The page, the models and the samples are copied in by packaging/android_assets.py, so the app works offline.
+def assets = file("../../build/android-assets")
+def keystore = System.getenv("KEYSTORE_FILE")
+
+android {
+    namespace = "io.github.aeintkyipyarsoe.defectvision"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "io.github.aeintkyipyarsoe.defectvision"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInteger()
+        versionName = System.getenv("VERSION") ?: "dev"
+        // Real phones by default. Virtual phones on a PC need -Pabis=x86_64
+        ndk { abiFilters.addAll((project.findProperty("abis") ?: "arm64-v8a,armeabi-v7a").split(",")) }
+    }
+    signingConfigs {
+        if (keystore) release {
+            storeFile = file(keystore)
+            keyAlias = "defectvision"
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes { release { signingConfig = keystore ? signingConfigs.release : signingConfigs.debug; minifyEnabled = false } }
+    sourceSets { main { it.assets.srcDirs = [assets] } }
+    androidResources { noCompress += ["onnx"] }
+    packaging { jniLibs { useLegacyPackaging = true } }  // packed, which halves the download
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation "org.opencv:opencv:5.1.0"
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.32.0"
+}
+
+tasks.named("preBuild") { doFirst { if (!new File(assets, "config.json").exists()) throw new GradleException("Run python packaging/android_assets.py first") } }
